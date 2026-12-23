@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SnipCSS</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><img src="icons/icon-48.png" alt="" width="20" height="20">SnipCSS</div>
+    <button id="inspect" class="btn btn-primary" type="button" aria-pressed="false">Inspect Element</button>
+  </header>
+
+  <p id="notice" class="notice" role="alert" hidden></p>
+
+  <div class="controls">
+    <div class="segmented" role="tablist" aria-label="Output format">
+      <button id="tab-tailwind" type="button" role="tab" aria-selected="true">Tailwind</button>
+      <button id="tab-css" type="button" role="tab" aria-selected="false">Raw CSS</button>
+    </div>
+    <label id="jsx-option" class="check"><input id="jsx" type="checkbox"> JSX (<code>className</code>)</label>
+  </div>
+
+  <section class="card viewer">
+    <div class="actionbar">
+      <span id="meta" class="meta">Nothing captured yet</span>
+      <button id="copy" class="btn" type="button" disabled>Copy Code</button>
+    </div>
+    <pre tabindex="0"><code id="code"></code></pre>
+  </section>
+
+  <details class="card history" open>
+    <summary>History <span id="count"></span></summary>
+    <button id="clear" class="btn btn-small" type="button">Clear</button>
+    <ul id="history"></ul>
+  </details>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>
