@@ -9,7 +9,6 @@
   if (globalThis.SnipCSSMapper) return;
 
   const MAX_DEPTH = 4; // root element is depth 0
-  const MAX_TEXT = 120;
 
   const SIDES = ['top', 'right', 'bottom', 'left'];
   const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'];
@@ -24,7 +23,16 @@
     ...CORNERS.map((c) => `border-${c}-radius`),
     ...SIDES.flatMap((s) => [`border-${s}-width`, `border-${s}-style`, `border-${s}-color`]),
     'box-shadow', 'opacity',
+    'font-family', 'letter-spacing', 'text-decoration-line',
+    'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height', 'box-sizing',
+    'flex-grow', 'flex-shrink', 'flex-basis', 'align-self',
+    ...SIDES, 'z-index', 'overflow-x', 'overflow-y', 'visibility', 'clip', 'clip-path',
+    'background-image', 'background-size', 'background-position', 'background-repeat', 'background-clip',
   ];
+
+  /** Properties whose authored value matters ("auto", "50%"), not the resolved pixels. */
+  const AUTHORED_PROPS = ['width', 'height', 'min-width', 'min-height', 'max-width', 'max-height', ...SIDES,
+    'margin-left', 'margin-right'];
 
   // Standard spacing scale steps (1 step = 0.25rem = 4px).
   const SPACING_STEPS = new Set([
@@ -50,6 +58,7 @@
     'inline-block': 'inline-block', inline: 'inline', none: 'hidden', contents: 'contents', 'flow-root': 'flow-root',
   };
   const FORM_TAGS = new Set(['button', 'input', 'select', 'textarea']);
+  const REPLACED_TAGS = new Set(['img', 'svg', 'video', 'canvas']); // display:block under preflight
 
   const px = (v) => (typeof v === 'string' && /^-?[\d.]+(e\+?\d+)?px$/.test(v) ? parseFloat(v) : 0);
   const num = (n) => String(Math.round(n * 100) / 100);
@@ -164,6 +173,98 @@
     return layers.length ? layers : null;
   }
 
+  /** Arbitrary value for strings that may hold quotes or literal underscores. */
+  const arbitraryText = (v) => arbitrary(v.replace(/_/g, '\\_').replace(/"/g, "'"));
+
+  const SIZE_KEYWORDS = { '100%': 'full', '50%': '1/2', 'fit-content': 'fit', 'min-content': 'min', 'max-content': 'max' };
+
+  function sizeClass(prefix, value) {
+    if (SIZE_KEYWORDS[value]) return `${prefix}-${SIZE_KEYWORDS[value]}`;
+    if (/^-?[\d.]+px$/.test(value)) return space(prefix, px(value));
+    return `${prefix}-[${arbitrary(value)}]`;
+  }
+
+  /** The 1px clipped box that hides text visually but keeps it for screen readers. */
+  function isScreenReaderOnly(get) {
+    if (get('position') !== 'absolute') return false;
+    if (/^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(get('clip')) || get('clip-path') === 'inset(50%)') return true;
+    return px(get('width')) === 1 && px(get('height')) === 1 && get('overflow-x') === 'hidden';
+  }
+
+  /** Sizing, flex item, positioning, overflow and decoration. */
+  function analyzeBox(get, add, { tag, parent, rect }) {
+    const isRoot = !parent;
+
+    let position = get('position');
+    if (isRoot && /^(absolute|fixed|sticky)$/.test(position)) position = 'relative';
+    if (position && position !== 'static') add(position, 'position', position);
+    if (position && position !== 'static' && !isRoot) {
+      for (const side of SIDES) {
+        const v = get(side);
+        if (v && v !== 'auto') add(sizeClass(side, v), side, v);
+      }
+      const z = get('z-index');
+      if (z && z !== 'auto') add(`z-[${z}]`, 'z-index', z);
+    }
+
+    if (tag !== 'svg') {
+      for (const [prop, prefix] of [['width', 'w'], ['height', 'h'], ['min-width', 'min-w'], ['min-height', 'min-h'],
+        ['max-width', 'max-w'], ['max-height', 'max-h']]) {
+        // The root is taken out of its layout, so it is sized from what was on screen.
+        if (isRoot && rect && /^(width|height|min-height)$/.test(prop)) continue;
+        let v = get(prop);
+        if (!v || v === 'auto' || v === 'none' || v === '0px') continue;
+        // Tailwind sizes include padding and border; content-box values do not.
+        if (get('box-sizing') === 'content-box' && /^[\d.]+px$/.test(v)) {
+          const sides = /width/.test(prop) ? ['left', 'right'] : ['top', 'bottom'];
+          v = `${num(sides.reduce((sum, s) => sum + px(get(`padding-${s}`)) + px(get(`border-${s}-width`)), px(v)))}px`;
+        }
+        add(sizeClass(prefix, v), prop, v);
+      }
+      if (isRoot && rect) {
+        add(sizeClass('w', `${num(rect.width)}px`), 'width', `${num(rect.width)}px`);
+        add(sizeClass('min-h', `${num(rect.height)}px`), 'min-height', `${num(rect.height)}px`);
+      }
+    }
+
+    if (parent && (parent.display || '').endsWith('flex')) {
+      const grow = parseFloat(get('flex-grow')) || 0;
+      if (grow) add(grow === 1 ? 'grow' : `grow-[${num(grow)}]`, 'flex-grow', num(grow));
+      if (get('flex-shrink') === '0') add('shrink-0', 'flex-shrink', '0');
+      const basis = get('flex-basis');
+      if (basis && basis !== 'auto') add(sizeClass('basis', basis === '0%' ? '0px' : basis), 'flex-basis', basis);
+    }
+    const self = get('align-self');
+    const s = { center: 'center', 'flex-start': 'start', start: 'start', 'flex-end': 'end', end: 'end', stretch: 'stretch', baseline: 'baseline' }[self];
+    if (parent && s) add(`self-${s}`, 'align-self', self);
+
+    const [ox, oy] = [get('overflow-x'), get('overflow-y')].map((v) => (v === 'scroll' ? 'auto' : v));
+    const scrolls = (v) => /^(hidden|auto|clip)$/.test(v);
+    if (tag !== 'svg' && !FORM_TAGS.has(tag)) {
+      if (ox === oy && scrolls(ox)) add(`overflow-${ox}`, 'overflow', ox);
+      else {
+        if (scrolls(ox)) add(`overflow-x-${ox}`, 'overflow-x', ox);
+        if (scrolls(oy)) add(`overflow-y-${oy}`, 'overflow-y', oy);
+      }
+    }
+    if (get('visibility') === 'hidden' && (!parent || parent.visibility !== 'hidden')) add('invisible', 'visibility', 'hidden');
+
+    for (const line of get('text-decoration-line').split(' ')) {
+      const cls = { underline: 'underline', 'line-through': 'line-through', overline: 'overline' }[line];
+      if (cls) add(cls, 'text-decoration-line', line);
+    }
+
+    const image = get('background-image');
+    if (image && image !== 'none' && !(image.includes('data:') && image.length > 2000)) {
+      add(`bg-[${arbitraryText(image.replace(/url\("([^"()\s]+)"\)/g, 'url($1)'))}]`, 'background-image', image);
+      for (const [prop, initial] of [['background-size', 'auto'], ['background-position', '0% 0%'], ['background-repeat', 'repeat']]) {
+        const v = get(prop);
+        if (v && v !== initial) add(`[${prop}:${arbitraryText(v)}]`, prop, v);
+      }
+      if (get('background-clip') === 'text') add(['bg-clip-text', 'text-transparent'], '-webkit-background-clip', 'text');
+    }
+  }
+
   function defaultDisplay(tag) {
     return DEFAULT_DISPLAY[tag] || (BLOCK_TAGS.has(tag) ? 'block' : 'inline');
   }
@@ -185,6 +286,14 @@
       if (prop) decls.push([prop, value]);
     };
 
+    if (isScreenReaderOnly(get)) {
+      return {
+        classes: ['sr-only'],
+        decls: [['position', 'absolute'], ['width', '1px'], ['height', '1px'], ['overflow', 'hidden'],
+          ['clip', 'rect(0, 0, 0, 0)'], ['white-space', 'nowrap']],
+      };
+    }
+
     // Layout
     const display = get('display');
     const isFlex = display.endsWith('flex');
@@ -193,6 +302,9 @@
       && (/flex|grid/.test((parent && parent.display) || '') || /^(absolute|fixed)$/.test(get('position')));
     if (display && display !== defaultDisplay(tag) && !blockified) {
       add(DISPLAY_CLASSES[display], DISPLAY_CLASSES[display] && 'display', display);
+    }
+    if (REPLACED_TAGS.has(tag) && display === 'inline' && !/flex|grid/.test((parent && parent.display) || '')) {
+      classes.push('inline');
     }
     if (isFlex) {
       const dir = { column: 'flex-col', 'row-reverse': 'flex-row-reverse', 'column-reverse': 'flex-col-reverse' }[get('flex-direction')];
@@ -248,6 +360,14 @@
     if (!buttonCenter && changed('text-align', ['start', 'left'])) {
       const align = get('text-align').replace('-webkit-', '');
       if (['left', 'center', 'right', 'justify', 'start', 'end'].includes(align)) add(`text-${align}`, 'text-align', align);
+    }
+    const family = get('font-family');
+    if (!nativeControl && family && changed('font-family', ['"Times New Roman"', 'Times'])) {
+      add(`font-[${arbitraryText(family)}]`, 'font-family', family);
+    }
+    const tracking = get('letter-spacing');
+    if (tracking && !nativeControl && changed('letter-spacing', ['normal'])) {
+      add(tracking === 'normal' ? 'tracking-normal' : `tracking-[${tracking}]`, 'letter-spacing', tracking);
     }
     const leading = px(get('line-height'));
     if (leading && (changed('line-height', ['normal']) || (sizeChanged && !parent))) {
@@ -325,6 +445,8 @@
       add(pct % 5 === 0 ? `opacity-${pct}` : `opacity-[${num(opacity)}]`, 'opacity', num(opacity));
     }
 
+    analyzeBox(get, add, { tag, parent, rect: ctx.rect });
+
     return { classes: classes.filter(Boolean), decls };
   }
 
@@ -351,6 +473,14 @@
     return out;
   }
 
+  const CONTENT_TAGS = new Set(['img', 'svg', 'picture', 'video', 'canvas', 'input', 'select', 'textarea', 'button']);
+
+  /** Does this subtree hold anything a reader would miss? */
+  function hasContent(node) {
+    if (DROP_TAGS.has(node.tag.toLowerCase())) return false;
+    return CONTENT_TAGS.has(node.tag) || (node.children || []).some((c) => (typeof c === 'string' ? !!c.trim() : hasContent(c)));
+  }
+
   /**
    * Strip noise and enforce the depth limit. Returns a new tree (or null).
    * Node shape: {tag, svg?, attrs, style, children: (node|string)[], truncated?}
@@ -360,22 +490,24 @@
     if (DROP_TAGS.has(tag.toLowerCase())) return null;
     if (tag === 'input' && (node.attrs || {}).type === 'hidden') return null;
     const pre = keep.pre || tag === 'pre' || tag === 'textarea';
-    const full = keep.full || tag === 'button';
     const out = { tag, svg: !!node.svg, attrs: cleanAttrs(node), style: node.style || {}, children: [], truncated: !!node.truncated };
 
     for (const child of node.children || []) {
       if (typeof child === 'string') {
         let text = pre ? child : child.replace(/[ \t\r\n\f]+/g, ' ');
         if (!text) continue;
-        if (!pre && !full && text.length > MAX_TEXT) text = `${text.slice(0, MAX_TEXT).trimEnd()}…`;
         out.children.push(text);
-      } else if (depth >= maxDepth) {
+      } else if (depth >= maxDepth && !node.svg && !hasContent(child)) {
+        // Past the limit only empty decoration is pruned.
         if (!DROP_TAGS.has(child.tag.toLowerCase())) out.truncated = true;
       } else {
-        const clean = sanitizeTree(child, maxDepth, depth + 1, { pre, full });
+        const clean = sanitizeTree(child, maxDepth, depth + 1, { pre });
         if (clean) out.children.push(clean);
       }
     }
+    // Where siblings flow inline, a space (or its absence) is visible, so keep the source's.
+    out.tight = !/flex|grid/.test(out.style.display || '')
+      && out.children.some((c) => typeof c !== 'string' && /^inline/.test(c.style.display || ''));
     if (!pre) trimEdges(out);
     return out;
   }
@@ -383,8 +515,8 @@
   /** Remove indentation whitespace at the edges of an element's content. */
   function trimEdges(node) {
     const c = node.children;
-    if (c.every((x) => typeof x !== 'string' || !x.trim())) {
-      // Spaces between inline siblings are significant only when there is real text around them.
+    if (!node.tight && c.every((x) => typeof x !== 'string' || !x.trim())) {
+      // Between block, flex or grid children, whitespace is only source indentation.
       node.children = c.filter((x) => typeof x !== 'string');
       return;
     }
@@ -410,7 +542,8 @@
     let out = name;
     if (jsx) {
       if (name === 'selected') return null; // React wants this on <select defaultValue>
-      const keepValue = name === 'value' && (node.tag === 'option' || /button|submit|checkbox|radio/.test(node.attrs.type || node.tag));
+      const keepValue = name === 'value' && (!/^(input|select|textarea)$/.test(node.tag)
+        || /button|submit|checkbox|radio/.test(node.attrs.type || ''));
       if (!keepValue) out = JSX_NAMES[name] || name;
       if (!/^(aria|data)-/.test(out)) out = out.replace(/[-:]([a-z])/g, (_, c) => c.toUpperCase());
     }
@@ -444,7 +577,7 @@
       if (jsx || node.svg) return `${pad}<${head} />`;
       return `${pad}<${head}></${node.tag}>`;
     }
-    const oneLine = inline || node.tag === 'pre' || node.tag === 'textarea' || kids.some((k) => typeof k === 'string');
+    const oneLine = inline || node.tight || node.tag === 'pre' || node.tag === 'textarea' || kids.some((k) => typeof k === 'string');
     if (oneLine) {
       const body = kids.map((k) => (typeof k === 'string'
         ? (jsx ? jsxText(k) : escapeText(k))
@@ -455,6 +588,20 @@
     if (marker) lines.push(`${indent}  ${marker}`);
     return `${pad}<${head}>\n${lines.join('\n')}\n${pad}</${node.tag}>`;
   }
+
+  // Zero specificity: replaces browser defaults without overriding any snippet rule.
+  const RESET = `:where(.snip-card, .snip-card *) {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-decoration: inherit;
+  list-style: none;
+}`;
 
   /**
    * Turn a raw element tree into every output format.
@@ -469,9 +616,11 @@
     (function visit(node, parentStyle) {
       // SVG internals are styled through attributes; only the <svg> itself gets classes.
       const inner = node.svg && node.tag !== 'svg';
-      const { classes, decls } = inner ? { classes: [], decls: [] } : analyzeStyle(node.style, { tag: node.tag, parent: parentStyle });
+      const { classes, decls } = inner ? { classes: [], decls: [] } : analyzeStyle(node.style, {
+        tag: node.tag, parent: parentStyle, rect: node === root ? tree.rect : null,
+      });
       tailwind.set(node, classes);
-      const body = decls.map(([p, v]) => `  ${p}: ${v};`).join('\n');
+      const body = decls.map(([p, v]) => `  ${p}: ${String(v).replace(/</g, '%3C')};`).join('\n');
       const isRoot = node === root;
       if (body || isRoot) {
         if (!rules.has(body)) rules.set(body, isRoot ? 'snip-card' : `snip-${rules.size}`);
@@ -485,11 +634,11 @@
       htmlTailwind: render(root, of(tailwind), false, '', false),
       jsxTailwind: render(root, of(tailwind), true, '', false),
       htmlRaw: render(root, of(raw), false, '', false),
-      rawCss: [...rules].filter(([body]) => body).map(([body, name]) => `.${name} {\n${body}\n}`).join('\n\n'),
+      rawCss: [RESET, ...[...rules].filter(([body]) => body).map(([body, name]) => `.${name} {\n${body}\n}`)].join('\n\n'),
     };
   }
 
-  const api = Object.freeze({ MAX_DEPTH, STYLE_PROPS, parseColor, colorClass, collapseSpacing, analyzeStyle, sanitizeTree, buildSnippet });
+  const api = Object.freeze({ MAX_DEPTH, STYLE_PROPS, AUTHORED_PROPS, parseColor, colorClass, collapseSpacing, analyzeStyle, sanitizeTree, buildSnippet });
   globalThis.SnipCSSMapper = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

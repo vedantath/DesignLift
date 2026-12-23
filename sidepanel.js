@@ -81,7 +81,13 @@ els.inspect.addEventListener('click', () => (state.inspecting ? stopInspect() : 
 
 // Focus is usually still in the panel right after pressing Inspect.
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && state.inspecting) stopInspect();
+  if (!state.inspecting) return;
+  if (e.key === 'Escape') stopInspect();
+  else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && state.tabId !== null) {
+    e.preventDefault();
+    const direction = e.key === 'ArrowUp' ? 'up' : 'down';
+    chrome.tabs.sendMessage(state.tabId, { type: 'MOVE_SELECTION', direction }).catch(() => {});
+  }
 });
 
 chrome.runtime.onMessage.addListener((message, sender) => {
