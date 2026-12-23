@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "SnipCSS",
+  "name": "DesignLift",
   "version": "0.1.0",
   "description": "Click any element on a page and get clean HTML/JSX with Tailwind classes or raw CSS.",
   "minimum_chrome_version": "116",
@@ -12,7 +12,7 @@
     "default_path": "sidepanel.html"
   },
   "action": {
-    "default_title": "Open SnipCSS",
+    "default_title": "Open DesignLift",
     "default_icon": {
       "16": "icons/icon-16.png",
       "48": "icons/icon-48.png",

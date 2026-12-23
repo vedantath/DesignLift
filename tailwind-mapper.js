@@ -6,7 +6,7 @@
 (() => {
   'use strict';
 
-  if (globalThis.SnipCSSMapper) return;
+  if (globalThis.DesignLiftMapper) return;
 
   const MAX_DEPTH = 4; // root element is depth 0
 
@@ -590,7 +590,7 @@
   }
 
   // Zero specificity: replaces browser defaults without overriding any snippet rule.
-  const RESET = `:where(.snip-card, .snip-card *) {
+  const RESET = `:where(.lift-card, .lift-card *) {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
@@ -623,7 +623,7 @@
       const body = decls.map(([p, v]) => `  ${p}: ${String(v).replace(/</g, '%3C')};`).join('\n');
       const isRoot = node === root;
       if (body || isRoot) {
-        if (!rules.has(body)) rules.set(body, isRoot ? 'snip-card' : `snip-${rules.size}`);
+        if (!rules.has(body)) rules.set(body, isRoot ? 'lift-card' : `lift-${rules.size}`);
         raw.set(node, [rules.get(body)]);
       }
       for (const child of node.children) if (typeof child !== 'string') visit(child, node.style);
@@ -639,6 +639,6 @@
   }
 
   const api = Object.freeze({ MAX_DEPTH, STYLE_PROPS, AUTHORED_PROPS, parseColor, colorClass, collapseSpacing, analyzeStyle, sanitizeTree, buildSnippet });
-  globalThis.SnipCSSMapper = api;
+  globalThis.DesignLiftMapper = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -1,7 +1,7 @@
 /** Service worker: opens the side panel and injects the inspector on demand. */
 'use strict';
 
-const ACCESS_ERROR = "SnipCSS can't access this tab. Click the SnipCSS toolbar icon while this tab is open, "
+const ACCESS_ERROR = "DesignLift can't access this tab. Click the DesignLift toolbar icon while this tab is open, "
   + 'then press Inspect again.';
 const RESTRICTED_ERROR = "This page can't be inspected. Chrome blocks extensions on chrome://, edge:// and "
   + 'Chrome Web Store pages.';

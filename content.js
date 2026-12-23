@@ -3,15 +3,15 @@
   'use strict';
 
   // Re-injection: reuse the existing instance instead of stacking listeners.
-  if (window.__SNIPCSS_INITIALIZED__) {
-    window.__SNIPCSS_ACTIVATE__();
+  if (window.__DESIGNLIFT_INITIALIZED__) {
+    window.__DESIGNLIFT_ACTIVATE__();
     return;
   }
-  window.__SNIPCSS_INITIALIZED__ = true;
-  window.__SNIPCSS_ACTIVE__ = false;
+  window.__DESIGNLIFT_INITIALIZED__ = true;
+  window.__DESIGNLIFT_ACTIVE__ = false;
 
-  const Mapper = globalThis.SnipCSSMapper;
-  const OVERLAY_ID = '__snipcss-overlay__';
+  const Mapper = globalThis.DesignLiftMapper;
+  const OVERLAY_ID = '__designlift-overlay__';
   const MAX_NODES = 1500; // keeps huge lists from freezing the tab or filling storage
   const MAX_READ_DEPTH = 40;
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -269,8 +269,8 @@
   ];
 
   function activate() {
-    if (window.__SNIPCSS_ACTIVE__) return;
-    window.__SNIPCSS_ACTIVE__ = true;
+    if (window.__DESIGNLIFT_ACTIVE__) return;
+    window.__DESIGNLIFT_ACTIVE__ = true;
     createOverlay();
     for (const [type, fn] of listeners) window.addEventListener(type, fn, { capture: true });
   }
@@ -280,10 +280,10 @@
     overlay?.remove();
     overlay = label = current = null;
     trail = [];
-    window.__SNIPCSS_ACTIVE__ = false;
+    window.__DESIGNLIFT_ACTIVE__ = false;
   }
 
-  window.__SNIPCSS_ACTIVATE__ = activate;
+  window.__DESIGNLIFT_ACTIVATE__ = activate;
 
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === 'ACTIVATE_INSPECTOR') {
