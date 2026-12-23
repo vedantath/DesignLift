@@ -34,7 +34,7 @@ DesignLift runs as an unpacked extension and needs Chrome 116 or later.
 
 1. Clone the repository:
    ```sh
-   git clone https://github.com/vedantath/SnipCSS.git
+   git clone https://github.com/vedantath/DesignLift.git
    ```
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and select the `SnipCSS` folder.
