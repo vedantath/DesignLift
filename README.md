@@ -2,6 +2,8 @@
 
 A Chrome extension that turns any element on a web page into a reusable snippet. Click a component and get HTML or JSX with Tailwind classes, or HTML with plain CSS.
 
+[![Available in the Chrome Web Store](https://img.shields.io/chrome-web-store/v/cfjphgcaamljbogeehgobjfioelndjhh?label=Available%20in%20the%20Chrome%20Web%20Store&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/cfjphgcaamljbogeehgobjfioelndjhh)
+
 Built with vanilla JavaScript on Manifest V3, with no dependencies and no build step.
 
 ![DesignLift demo: hovering over a pricing page, selecting a card with the up arrow, clicking to capture it, then viewing it as Tailwind, JSX and CSS and copying the code](assets/demo.gif)
